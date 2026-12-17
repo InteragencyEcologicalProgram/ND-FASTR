@@ -581,12 +581,11 @@ inner_plot <- wrap_plots(cleaned_plots, ncol = 2) &
 # Step 3 — Add true margin y-axis label
 combined_with_y <- plot_grid(
   ggdraw() +
-    draw_label("log10(Phytoplankton biovolume density)", angle = 90,
+    draw_label("Log of total phytoplankton biovolume ()", angle = 90,
                fontface = "plain", size = 15),
   inner_plot,
   ncol       = 2,
-  rel_widths = c(0.05, 1)
-)
+  rel_widths = c(0.05, 1))
 
 # Step 4 — Add true margin x-axis label
 combined_plot <- plot_grid(
