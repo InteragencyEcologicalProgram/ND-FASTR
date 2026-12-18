@@ -445,6 +445,9 @@ dev.off()
 ndf_gam_anova <- ndf_gam2 %>% 
   mutate(
     an_gam = map(model, anova),
+    
+     # One residual df value per model
+    res_df = map_dbl(model, \(m) summary(m)$residual.df),
     # Parametric terms
     df_parametric = map(
       an_gam, 
@@ -461,14 +464,14 @@ ndf_gam_anova <- ndf_gam2 %>%
   )
 
 # Combine ANOVA tables and format for export
-df_gam_anova_tbl_c <- ndf_gam_anova %>% 
-  select(StationCode, df_anova_tbl) %>% 
-  unnest(df_anova_tbl) %>% 
+df_gam_anova_tbl_c <- ndf_gam_anova %>%
+  select(StationCode, res_df, df_anova_tbl) %>%
+  unnest(df_anova_tbl) %>%
   transmute(
-    Station = StationCode,
+    Station = as.character(StationCode),
     Term,
     across(
-      c("df", "F"),
+      c("df", "F", "res_df"),
       \(x) if_else(
         abs(x) < 0.01,
         formatC(signif(x, 3), digits = 2, format = "e"),
@@ -476,19 +479,12 @@ df_gam_anova_tbl_c <- ndf_gam_anova %>%
       )
     ),
     p_value = if_else(
-      `p-value` < 0.001, 
-      "< 0.001", 
+      `p-value` < 0.001,
+      "< 0.001",
       formatC(`p-value`, digits = 3, format = "f")
-    )) %>%
-  bind_rows(
-    ndf_gam_anova %>%
-      transmute(
-        Station = as.character(StationCode),
-        df      = NA_character_,
-        F       = NA_character_,
-        p_value = NA_character_
-      )
-  ) 
+    )
+  ) %>%
+  relocate(res_df, .after = df)
 
 df_gam_anova_tbl_c
 
@@ -555,13 +551,22 @@ station_plots <- ndf_gam2 %>%
           geom_ribbon(aes(ymin = lower, ymax = upper),
                       fill = "steelblue", alpha = 0.25) +
           geom_line(color = "steelblue", linewidth = 1) +
+          annotate(
+            "text",
+            x = -Inf, y = Inf,          # top-left corner of the panel
+            label = stn,
+            hjust = -0.1, vjust = 1.2,  # nudge inward from the corner
+            size  = 13.2 / .pt          # matches the old title size
+          ) +
           labs(
-            title = stn,
-            x     = paste0("Flow (cfs)"),
-            y     = "Phytoplankton biovolume density"
+            y = bquote(Log[10]~'Phytoplankton Biovolume'~(um^3~L^-1))
           ) +
           theme_bw(base_size = 11) +
-          theme(plot.title = element_text(face = "plain"))
+          theme(
+    axis.text.x  = element_blank(),   # tick labels
+    axis.ticks.x = element_blank())+
+          theme(panel.grid.major = element_blank(),
+            panel.grid.minor = element_blank())
       }
     )
   )
@@ -581,7 +586,7 @@ inner_plot <- wrap_plots(cleaned_plots, ncol = 2) &
 # Step 3 — Add true margin y-axis label
 combined_with_y <- plot_grid(
   ggdraw() +
-    draw_label("Log of total phytoplankton biovolume ()", angle = 90,
+    draw_label(bquote(Log[10]~'Phytoplankton Biovolume'~ (um^3~L^-1)), angle = 90,
                fontface = "plain", size = 15),
   inner_plot,
   ncol       = 2,
@@ -591,13 +596,21 @@ combined_with_y <- plot_grid(
 combined_plot <- plot_grid(
   combined_with_y,
   ggdraw(clip="off") +
-    draw_label("Flow (cfs)", fontface = "plain", size = 15)+
   theme(plot.margin = margin(t = -3, 0, 0, 0)), 
   ncol        = 1,
   rel_heights = c(1, 0.04)
 )
 
 combined_plot
+
+ggsave(
+       filename = "phyto_density_flow.png", 
+       device = "png",
+       scale=1.0, 
+       units="in",
+       height=5,
+       width=9, 
+       dpi= "print")
 ```
 ## s(Week) Plots
 
@@ -613,6 +626,15 @@ plt_gam_s_week <-
   plot_annotation(caption = "Basis: Cyclic CRS")
 
 plt_gam_s_week
+
+ggsave(
+       filename = "partial_effect_week_of_year_phyto.png", 
+       device = "png",
+       scale=1.0, 
+       units="in",
+       height=4,
+       width=6, 
+       dpi= "print")
 ```
 
 ## Create boxplots of density by year
@@ -624,17 +646,25 @@ ndf_gam2 <- ndf_gam2 %>%
       df_data, StationCode,
       \(dat, stn) {
         ggplot(dat, aes(x = Year_fct, y = phyto_log)) +
-          geom_boxplot(fill = "purple", alpha = 0.6, outlier.shape = 19) +
+          geom_boxplot(fill = "#4DAF4A", alpha = 0.6, outlier.shape = 19) +
           geom_jitter(width = 0.15, alpha = 0.4, size = 1.5, color = "gray30") +
+          annotate(
+            "text",
+            x = -Inf, y = Inf,
+            label = stn,
+            hjust = -0.1, vjust = 1.2,
+            size  = 13.2 / .pt
+          ) +
           labs(
-            title = stn,
-            x     = "Year",
-            y     = "log10(Phytoplankton biovolume Density)"
+            y = bquote(Log[10]~'Phytoplankton Biovolume'~(um^3~L^-1))
           ) +
           theme_bw(base_size = 11) +
           theme(
-            plot.title     = element_text(face = "plain"),
-            axis.text.x    = element_text(angle = 45, hjust = 1)
+            axis.title.x     = element_blank(),
+            axis.text.x      = element_blank(),
+            axis.ticks.x     = element_blank(),
+            panel.grid.major = element_blank(),
+            panel.grid.minor = element_blank()
           )
       }
     )
@@ -654,36 +684,38 @@ walk2(
 )
 
 # Combine into 2x2 grid
+library(cowplot)
+library(patchwork)
 
-# Step 1 — Build individual boxplots with no axis titles
-cleaned_boxplots <- map(ndf_gam2$boxplot, ~ .x +
-  theme(axis.title = element_blank())
-)
+# Step 1 — Strip axis titles (the shared y label is added in Step 3)
+cleaned_boxplots <- map(ndf_gam2$boxplot, ~ .x + theme(axis.title = element_blank()))
 
-# Step 2 — Combine with patchwork, no axis collecting
+# Step 2 — Combine with patchwork
 inner_boxplot <- wrap_plots(cleaned_boxplots, ncol = 2) &
   theme(plot.margin = margin(4, 4, 4, 4))
 
-# Step 3 — Add true margin y-axis label
+# Step 3 — Shared y-axis label
 boxplot_with_y <- plot_grid(
   ggdraw() +
-    draw_label("log10(Phytoplankton biovolume density)", angle = 90,
-               fontface = "plain", size = 15),
+    draw_label(bquote(Log[10]~'Phytoplankton Biovolume'~(um^3~L^-1)),
+               angle = 90, fontface = "plain", size = 15),
   inner_boxplot,
   ncol       = 2,
   rel_widths = c(0.05, 1)
 )
 
-# Step 4 — Add true margin x-axis label
-combined_boxplot <- plot_grid(
-  boxplot_with_y,
-  ggdraw() +
-    draw_label("Year", fontface = "plain", size = 15, vjust = 0),
-  ncol        = 1,
-  rel_heights = c(1, 0.04)
-)
-
+# Step 4 — Nothing to add at the bottom, so skip the empty label strip
+combined_boxplot <- boxplot_with_y
 combined_boxplot
+
+ggsave(
+       filename = "phyto_density_year.png", 
+       device = "png",
+       scale=1.0, 
+       units="in",
+       height=5,
+       width=8, 
+       dpi= "print")
 
 
 ```
